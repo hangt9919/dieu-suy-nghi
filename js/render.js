@@ -23,7 +23,7 @@ window.R = (() => {
     serif:  { name: "Serif nghiêng",    family: '"Lora"',            weight: 400, style: "italic" },
     hand:   { name: "Viết tay",         family: '"Dancing Script"',  weight: 500, style: "normal" },
   };
-  function defaultText(extra) { return Object.assign({ content: "", size: 1, y: 0.5, width: 0.66, align: "center", quotes: false, font: "kanit", anim: "fade", sign: false }, extra || {}); }
+  function defaultText(extra) { return Object.assign({ content: "", size: 1, y: 0.5, width: 0.66, align: "center", quotes: false, font: "kanit", anim: "fade", sign: false, stroke: 1 }, extra || {}); }
   async function loadFonts() {
     if (!document.fonts) return;
     const jobs = Object.values(FONTS).map(f => document.fonts.load(`${f.style} ${f.weight} 32px ${f.family}`, "Điều ạ ố")); jobs.push(document.fonts.load('italic 400 32px "Lora"', "Điều suy nghĩ"));
@@ -138,7 +138,11 @@ window.R = (() => {
           }
           shown++;
           ctx.globalAlpha = a;
-          ctx.fillText(l, T.align === "left" ? left : W / 2, y + h / 2);
+          const x = T.align === "left" ? left : W / 2, yy = y + h / 2, sw = T.stroke ?? 1;
+          if (sw > 0) { // viền đen quanh chữ
+            ctx.save(); ctx.lineJoin = "round"; ctx.miterLimit = 2; ctx.lineWidth = size * 0.15 * sw; ctx.strokeStyle = "#000"; ctx.strokeText(l, x, yy); ctx.restore();
+            ctx.save(); ctx.shadowColor = "transparent"; ctx.fillText(l, x, yy); ctx.restore();
+          } else ctx.fillText(l, x, yy);
         }
         y += h;
       });

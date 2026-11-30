@@ -2,7 +2,7 @@
 // Khởi động app: chuyển tab, cài đặt khoá AI, danh sách đã làm, service worker.
 (() => {
   const { $, toast } = UI;
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   $("#ver").textContent = VERSION;
 
   function showTab(t) {

@@ -5,7 +5,7 @@ window.AI = (() => {
   const get = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
   const keys = () => ({ gemini: get(KEY_G).trim(), groq: get(KEY_Q).trim() });
   function setKeys(g, q) { try { localStorage.setItem(KEY_G, g || ""); localStorage.setItem(KEY_Q, q || ""); } catch {} }
-  const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3.6-flash"]; // 2.5 đã bị Google khoá với khoá mới (11/2026)
+  const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]; // bản lite ít bị quá tải (~2 giây); 2.5 đã bị khoá với khoá mới (11/2026)
 
   // Những câu page đã đăng: AI không được viết lại các ý này.
   const POSTED = [
@@ -52,6 +52,25 @@ QUAN TRỌNG: mỗi lần phải ra ý MỚI. Không lặp lại ý, hình ảnh
 Mỗi gợi ý kèm "caption": 1 câu ngắn (4–14 từ) làm caption bài đăng, khác câu chữ, gợi tò mò hoặc đồng cảm.
 Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"...","caption":"..."}]}`;
 
+  // Chế độ "Viết lại": bám đúng ý người dùng, không tự đổi chủ đề.
+  const SYSTEM_REWRITE = `Bạn viết chữ cho page Facebook "Điều suy nghĩ" (video #tamtrang cảnh đêm, chữ trắng giữa khung).
+Người dùng đưa ra Ý CỦA HỌ (và có thể kèm câu nháp). Nhiệm vụ: viết ý đó thành câu chữ cho video.
+LUẬT BẮT BUỘC:
+- Giữ ĐÚNG ý, tình huống, nhân vật, cảm xúc và các từ khoá người dùng đưa ra. Không đổi sang chủ đề khác, không thêm chi tiết lạ làm lệch ý, không đảo ngược ý.
+- Nếu người dùng đã viết gần thành câu thì chỉ sửa cho mượt, tự nhiên, giữ phần lớn chữ của họ.
+- Nếu có câu nháp + yêu cầu chỉnh thì làm đúng yêu cầu đó trên câu nháp.
+- Các phiên bản chỉ khác nhau ở cách diễn đạt, độ dài, cách xuống dòng — KHÔNG khác ý.
+Giọng: ngôi "mình", tự sự, thật lòng, đời thường, không sến, không khuyên đời, không emoji, không hashtag. Mỗi câu 1–3 câu, khoảng 10–45 từ.
+Mỗi phiên bản kèm "caption": 1 câu ngắn (4–14 từ) làm caption, cùng ý.
+Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"...","caption":"..."}]}`;
+  function rewritePrompt({ n, idea, current }) {
+    let s = `Viết ${n} phiên bản.`;
+    if (idea) s += `\nÝ CỦA NGƯỜI DÙNG: "${idea}"`;
+    if (current) s += `\nCÂU NHÁP HIỆN TẠI: "${current}"` + (idea ? "\n→ Viết lại câu nháp theo đúng ý / yêu cầu của người dùng ở trên." : "\n→ Viết lại câu nháp này cho hay hơn, giữ nguyên ý.");
+    else s += "\n→ Viết ý này thành câu chữ cho video, giữ nguyên ý.";
+    return s;
+  }
+
   function userPrompt({ n, idea, current, hasImage, kind, avoid }) {
     let s = `Viết ${n} gợi ý, mỗi gợi ý một chủ đề và một kiểu viết khác nhau.`;
     if (!idea) {
@@ -71,14 +90,14 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
     const items = (j && (j.items || j.suggestions)) || (Array.isArray(j) ? j : []);
     return items.map(x => (typeof x === "string" ? { text: x, caption: "" } : { text: String(x.text || "").trim(), caption: String(x.caption || "").trim() })).filter(x => x.text);
   }
-  async function gemini(key, sys, user, image, onStatus) {
+  async function gemini(key, sys, user, image, onStatus, temp = 1.2) {
     const parts = [{ text: user }]; if (image) { const m = /^data:([^;]+);base64,(.*)$/s.exec(image); parts.push({ inlineData: { mimeType: m[1], data: m[2] } }); }
-    const body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 1.2, topP: 0.97, thinkingConfig: { thinkingLevel: "low" } } });
+    const body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: temp, topP: 0.97, thinkingConfig: { thinkingLevel: "low" } } });
     let last;
     for (const [i, model] of GEMINI_MODELS.entries()) {
       if (onStatus) onStatus(i ? `Gemini đang bận, thử cách ${i + 1}…` : "Đang hỏi Gemini…");
       let r;
-      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined }); }
+      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body, signal: AbortSignal.timeout ? AbortSignal.timeout(25000) : undefined }); }
       catch (e) { last = new Error("Gemini trả lời quá lâu hoặc mất mạng"); continue; }
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
@@ -90,11 +109,11 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
     }
     throw last;
   }
-  async function groq(key, sys, user, image) {
+  async function groq(key, sys, user, image, temp = 1.1) {
     const content = image ? [{ type: "text", text: user }, { type: "image_url", image_url: { url: image } }] : user;
     const model = image ? "meta-llama/llama-4-scout-17b-16e-instruct" : "llama-3.3-70b-versatile";
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-      body: JSON.stringify({ model, temperature: 1.1, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content }] }) });
+      body: JSON.stringify({ model, temperature: temp, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content }] }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error("Groq báo lỗi: " + ((j.error && j.error.message) || r.status));
     return parse(j.choices[0].message.content);
@@ -103,6 +122,13 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
   // trả { items, source, note }
   async function suggest({ n = 5, idea = "", current = "", image = null, kind = "video", tags = [], used = [], onStatus = null } = {}) {
     const k = keys(), errs = [], recent = seen();
+    if (idea || current) { // Viết lại: chỉ dùng AI, không lấy câu có sẵn (câu có sẵn không theo ý người dùng)
+      if (!k.gemini && !k.groq) throw new Error("Viết lại theo ý cần khoá AI — dán khoá Gemini ở ⚙︎ Cài đặt.");
+      const user = rewritePrompt({ n, idea, current });
+      if (k.gemini) { try { return { items: (await gemini(k.gemini, SYSTEM_REWRITE, user, null, onStatus, 0.8)).slice(0, n), source: "Gemini" }; } catch (e) { errs.push(e.message); } }
+      if (k.groq) { try { if (onStatus) onStatus("Đang hỏi Groq…"); return { items: (await groq(k.groq, SYSTEM_REWRITE, user, null, 0.8)).slice(0, n), source: "Groq" }; } catch (e) { errs.push(e.message); } }
+      throw new Error(errs[0] + " — bấm Viết lại lần nữa sau ít phút.");
+    }
     const avoid = [...new Set([...POSTED, ...used, ...recent.slice(-40)])].slice(-70);
     const user = userPrompt({ n, idea, current, hasImage: !!image, kind, avoid });
     const fresh = items => { const bad = new Set([...POSTED, ...used, ...recent].map(short)); const f = items.filter(x => !bad.has(short(x.text))); return f.length ? f : items; };

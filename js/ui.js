@@ -60,7 +60,7 @@ window.UI = (() => {
         st.suggestions = r.items; st.sugNote = (r.note || (r.source !== "kho" ? `Gợi ý bởi ${r.source} — bấm vào một câu để dùng.` : "Bấm vào một câu để dùng."));
         if (!T.content.trim() && r.items[0]) { T.content = r.items[0].text; st.caption = r.items[0].caption; ta.value = T.content; opt.onChange(); }
         drawList();
-      } catch (e) { toast(e.message || "Lỗi gợi ý"); }
+      } catch (e) { note.textContent = e.message || "Lỗi gợi ý"; toast(e.message || "Lỗi gợi ý", 5000); }
       finally { btn.disabled = false; btn.innerHTML = old; }
     }
     $("#tpSug", root).onclick = () => ask(false);
@@ -71,6 +71,8 @@ window.UI = (() => {
     sl.append(slider("Cỡ chữ", "size", T, 0.6, 2.2, 0.05, pct, opt.onChange));
     sl.append(slider("Vị trí dọc", "y", T, 0.15, 0.85, 0.01, v => (v < 0.4 ? "trên " : v > 0.6 ? "dưới " : "giữa ") , opt.onChange));
     sl.append(slider("Độ rộng", "width", T, 0.4, 0.9, 0.01, pct, opt.onChange));
+    if (T.stroke == null) T.stroke = 1;
+    sl.append(slider("Viền đen", "stroke", T, 0, 2.5, 0.05, v => (v < 0.02 ? "không" : pct(v)), opt.onChange));
     $("#tpAlign", root).append(seg([["center", "Căn giữa"], ["left", "Căn trái"]], T.align, v => { T.align = v; opt.onChange(); }));
     const q = seg([[true, "Có ngoặc kép"], [false, "Không ngoặc"]], T.quotes, v => { T.quotes = v; opt.onChange(); }); $("#tpAlign", root).append(q); q.style.marginTop = "6px";
     if (opt.kind === "video") $("#tpAnim", root).append(seg([["fade", "Mờ dần vào"], ["lines", "Từng dòng"], ["none", "Hiện ngay"]], T.anim, v => { T.anim = v; opt.onChange(true); }));
