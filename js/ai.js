@@ -127,7 +127,7 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
       const user = rewritePrompt({ n, idea, current });
       if (k.gemini) { try { return { items: (await gemini(k.gemini, SYSTEM_REWRITE, user, null, onStatus, 0.8)).slice(0, n), source: "Gemini" }; } catch (e) { errs.push(e.message); } }
       if (k.groq) { try { if (onStatus) onStatus("Đang hỏi Groq…"); return { items: (await groq(k.groq, SYSTEM_REWRITE, user, null, 0.8)).slice(0, n), source: "Groq" }; } catch (e) { errs.push(e.message); } }
-      throw new Error(errs[0] + " — bấm Viết lại lần nữa sau ít phút.");
+      throw new Error(errs[0] + " — bấm nút lần nữa sau ít phút.");
     }
     const avoid = [...new Set([...POSTED, ...used, ...recent.slice(-40)])].slice(-70);
     const user = userPrompt({ n, idea, current, hasImage: !!image, kind, avoid });

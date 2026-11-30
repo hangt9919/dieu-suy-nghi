@@ -25,12 +25,14 @@ window.UI = (() => {
   function textPanel(root, st, opt) {
     const T = st.text;
     root.innerHTML = `<div class="panel">
-      <h4>Câu chữ</h4>
-      <textarea id="tpText" rows="4" placeholder="Gõ câu tâm trạng, hoặc bấm Gợi ý bên dưới…"></textarea>
-      <div class="row gap"><button class="main-btn grow" id="tpSug">✨ Gợi ý câu mới</button></div>
-      <div class="row gap"><input type="text" id="tpIdea" class="grow" placeholder="Ý của bạn, vd: buồn vì bị hiểu lầm"><button class="ghost-btn" id="tpRe">Viết lại</button></div>
+      <h4>Ý của bạn</h4>
+      <textarea id="tpIdea" rows="2" placeholder="Gõ ý bạn muốn nói, vd: buồn vì đi làm cả tháng mà lương không đủ gửi về cho mẹ. Để trống thì AI tự nghĩ ý mới."></textarea>
+      <div class="row gap"><button class="main-btn grow" id="tpSug"></button></div>
+      <p class="hint" id="tpKey" hidden>Chưa có khoá Gemini nên app chưa viết theo ý bạn được — bấm ⚙︎ ở góc trên để dán khoá.</p>
       <p class="hint" id="tpNote"></p>
       <div class="sug" id="tpList"></div>
+      <h4>Câu chữ trên video</h4>
+      <textarea id="tpText" rows="4" placeholder="Bấm một câu ở trên để dùng, hoặc tự gõ câu của bạn…"></textarea>
       <h4>Kiểu chữ</h4>
       <div id="tpFont"></div>
       <div id="tpSl"></div>
@@ -38,34 +40,42 @@ window.UI = (() => {
       ${opt.kind === "video" ? '<h4>Cách hiện chữ</h4><div id="tpAnim"></div>' : ""}
       <h4>Ký tên page</h4><div id="tpSign"></div>
     </div>`;
-    const ta = $("#tpText", root); ta.value = T.content;
-    ta.addEventListener("input", () => { T.content = ta.value; st.caption = ""; markSel(); opt.onChange(); });
+    const ta = $("#tpText", root), ideaIn = $("#tpIdea", root), btn = $("#tpSug", root); ta.value = T.content; ideaIn.value = st.idea || "";
     const list = $("#tpList", root), note = $("#tpNote", root);
+    const hasKey = () => { const k = AI.keys(); return !!(k.gemini || k.groq); };
+    // nút đổi chữ theo việc bạn đã gõ gì
+    function mode() { if (ideaIn.value.trim()) return "idea"; if (st.typed && T.content.trim()) return "mine"; return "new"; }
+    function setBtn() {
+      const m = mode(); btn.textContent = m === "idea" ? "✨ Viết theo ý của mình" : m === "mine" ? "✨ Viết lại câu mình đã gõ" : "✨ AI tự nghĩ ý mới";
+      $("#tpKey", root).hidden = hasKey() || m === "new";
+    }
+    ideaIn.addEventListener("input", () => { st.idea = ideaIn.value; setBtn(); opt.onChange(); });
+    ta.addEventListener("input", () => { T.content = ta.value; st.caption = ""; st.typed = true; markSel(); setBtn(); opt.onChange(); });
     function markSel() { list.querySelectorAll("button").forEach((b, i) => b.classList.toggle("on", (st.suggestions[i] || {}).text === T.content)); }
     function drawList() {
       list.innerHTML = ""; note.textContent = st.sugNote || "";
       st.suggestions.forEach(s => { const b = document.createElement("button"); b.innerHTML = esc(s.text) + (s.caption ? `<span class="cap">Caption: ${esc(s.caption)}</span>` : "");
-        b.onclick = () => { T.content = s.text; st.caption = s.caption || ""; ta.value = s.text; markSel(); opt.onChange(); }; list.append(b); });
+        b.onclick = () => { T.content = s.text; st.caption = s.caption || ""; st.typed = false; ta.value = s.text; markSel(); setBtn(); opt.onChange(); }; list.append(b); });
       markSel();
     }
-    async function ask(withIdea) {
-      const idea = withIdea ? $("#tpIdea", root).value.trim() : "";
-      if (withIdea && !idea && !T.content.trim()) return toast("Gõ ý tưởng hoặc câu muốn viết lại trước đã");
-      const btn = withIdea ? $("#tpRe", root) : $("#tpSug", root), old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Đang nghĩ…';
+    async function ask() {
+      const m = mode(), idea = m === "idea" ? ideaIn.value.trim() : "", current = m === "mine" ? T.content.trim() : "";
+      if (m !== "new" && !hasKey()) { $("#tpKey", root).hidden = false; return toast("Cần khoá Gemini để viết theo ý bạn (⚙︎ Cài đặt)", 4000); }
+      btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + (m === "new" ? "Đang nghĩ ý mới…" : "Đang viết theo ý bạn…");
+      st.suggestions = []; st.sugNote = ""; drawList(); // bỏ danh sách cũ để không lẫn câu cũ
       try {
-        let image = null; try { image = opt.getImage(); } catch {}
+        let image = null; if (m === "new") { try { image = opt.getImage(); } catch {} }
         let used = []; try { used = ((await DB.listHist()) || []).map(h => h.text).filter(Boolean).slice(0, 30); } catch {}
-        if (T.content.trim() && !withIdea) used.push(T.content.trim());
-        const r = await AI.suggest({ n: 5, idea, current: withIdea ? T.content.trim() : "", image, kind: opt.kind, tags: opt.tags(), used, onStatus: m => (note.textContent = m + " (có lúc mất tới 1–2 phút)") });
-        st.suggestions = r.items; st.sugNote = (r.note || (r.source !== "kho" ? `Gợi ý bởi ${r.source} — bấm vào một câu để dùng.` : "Bấm vào một câu để dùng."));
-        if (!T.content.trim() && r.items[0]) { T.content = r.items[0].text; st.caption = r.items[0].caption; ta.value = T.content; opt.onChange(); }
-        drawList();
-      } catch (e) { note.textContent = e.message || "Lỗi gợi ý"; toast(e.message || "Lỗi gợi ý", 5000); }
-      finally { btn.disabled = false; btn.innerHTML = old; }
+        if (m === "new" && T.content.trim()) used.push(T.content.trim());
+        const r = await AI.suggest({ n: 5, idea, current, image, kind: opt.kind, tags: opt.tags(), used, onStatus: s => (note.textContent = s) });
+        st.suggestions = r.items; st.sugNote = (r.note || (m === "new" ? "Ý mới — bấm vào một câu để dùng." : "Viết theo ý bạn — bấm vào một câu để dùng."));
+        if (!T.content.trim() && r.items[0]) { T.content = r.items[0].text; st.caption = r.items[0].caption; st.typed = false; ta.value = T.content; }
+        drawList(); setBtn(); opt.onChange();
+      } catch (e) { st.sugNote = e.message || "Lỗi gợi ý"; drawList(); toast(e.message || "Lỗi gợi ý", 5000); }
+      finally { btn.disabled = false; if (btn.innerHTML.includes("spin")) setBtn(); }
     }
-    $("#tpSug", root).onclick = () => ask(false);
-    $("#tpRe", root).onclick = () => ask(true);
-    drawList();
+    btn.onclick = ask;
+    setBtn(); drawList();
     $("#tpFont", root).append(seg(Object.entries(R.FONTS).map(([k, f]) => [k, f.name]), T.font, v => { T.font = v; opt.onChange(); }));
     const sl = $("#tpSl", root);
     sl.append(slider("Cỡ chữ", "size", T, 0.6, 2.2, 0.05, pct, opt.onChange));
