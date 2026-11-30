@@ -1,5 +1,5 @@
 // Điều suy nghĩ — lưu đệm để mở nhanh & dùng khi mất mạng
-const V = "dsn-v2";
+const V = "dsn-v3";
 const SHELL = ["./", "index.html", "style.css", "js/quotes.js", "js/store.js", "js/render.js", "js/music.js", "js/ai.js", "js/backgrounds.js", "js/ui.js", "js/video.js", "js/post.js", "js/app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
