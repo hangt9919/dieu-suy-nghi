@@ -46,7 +46,7 @@ window.UI = (() => {
     // nút đổi chữ theo việc bạn đã gõ gì
     function mode() { if (ideaIn.value.trim()) return "idea"; if (st.typed && T.content.trim()) return "mine"; return "new"; }
     function setBtn() {
-      const m = mode(); btn.textContent = m === "idea" ? "✨ Viết theo ý của mình" : m === "mine" ? "✨ Viết lại câu mình đã gõ" : "✨ AI tự nghĩ ý mới";
+      const m = mode(); btn.textContent = m === "idea" ? "✨ Viết dài & hay hơn (6 kiểu)" : m === "mine" ? "✨ Viết lại câu mình đã gõ (6 kiểu)" : "✨ AI tự nghĩ ý mới";
       $("#tpKey", root).hidden = hasKey() || m === "new";
     }
     ideaIn.addEventListener("input", () => { st.idea = ideaIn.value; setBtn(); opt.onChange(); });
@@ -54,7 +54,7 @@ window.UI = (() => {
     function markSel() { list.querySelectorAll("button").forEach((b, i) => b.classList.toggle("on", (st.suggestions[i] || {}).text === T.content)); }
     function drawList() {
       list.innerHTML = ""; note.textContent = st.sugNote || "";
-      st.suggestions.forEach(s => { const b = document.createElement("button"); b.innerHTML = esc(s.text) + (s.caption ? `<span class="cap">Caption: ${esc(s.caption)}</span>` : "");
+      st.suggestions.forEach(s => { const b = document.createElement("button"); b.innerHTML = (s.style ? `<span class="sty">${esc(s.style)}</span>` : "") + esc(s.text) + (s.caption ? `<span class="cap">Caption: ${esc(s.caption)}</span>` : "");
         b.onclick = () => { T.content = s.text; st.caption = s.caption || ""; st.typed = false; ta.value = s.text; markSel(); setBtn(); opt.onChange(); }; list.append(b); });
       markSel();
     }
@@ -68,7 +68,7 @@ window.UI = (() => {
         let used = []; try { used = ((await DB.listHist()) || []).map(h => h.text).filter(Boolean).slice(0, 30); } catch {}
         if (m === "new" && T.content.trim()) used.push(T.content.trim());
         const r = await AI.suggest({ n: 5, idea, current, image, kind: opt.kind, tags: opt.tags(), used, onStatus: s => (note.textContent = s) });
-        st.suggestions = r.items; st.sugNote = (r.note || (m === "new" ? "Ý mới — bấm vào một câu để dùng." : "Viết theo ý bạn — bấm vào một câu để dùng."));
+        st.suggestions = r.items; st.sugNote = (r.note || (m === "new" ? "Ý mới — bấm vào một câu để dùng." : "6 kiểu viết theo câu của bạn — bấm vào kiểu bạn thích để dùng."));
         if (!T.content.trim() && r.items[0]) { T.content = r.items[0].text; st.caption = r.items[0].caption; st.typed = false; ta.value = T.content; }
         drawList(); setBtn(); opt.onChange();
       } catch (e) { st.sugNote = e.message || "Lỗi gợi ý"; drawList(); toast(e.message || "Lỗi gợi ý", 5000); }

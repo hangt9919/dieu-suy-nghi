@@ -53,21 +53,31 @@ Mỗi gợi ý kèm "caption": 1 câu ngắn (4–14 từ) làm caption bài đ�
 Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"...","caption":"..."}]}`;
 
   // Chế độ "Viết lại": bám đúng ý người dùng, không tự đổi chủ đề.
-  const SYSTEM_REWRITE = `Bạn viết chữ cho page Facebook "Điều suy nghĩ" (video #tamtrang cảnh đêm, chữ trắng giữa khung).
-Người dùng đưa ra Ý CỦA HỌ (và có thể kèm câu nháp). Nhiệm vụ: viết ý đó thành câu chữ cho video.
+  // Chế độ "Viết lại": lấy câu / ý người dùng gõ, viết DÀI HƠN, HAY HƠN, mỗi bản một kiểu để chọn.
+  const STYLES = [
+    ["Tâm sự nhẹ nhàng", "kể chậm rãi như đang tâm sự lúc khuya, 2–4 câu, kết lửng bằng \"...\""],
+    ["Hai đoạn + câu chốt", "đoạn đầu kể lại chuyện, chừa 1 dòng trống, đoạn sau là một câu chốt thấm, bất ngờ"],
+    ["Kể khoảnh khắc", "đặt ý vào một khoảnh khắc rất cụ thể, đời thường (một buổi tối, một tin nhắn, một bữa cơm...)"],
+    ["Đối lập", "cấu trúc so sánh hai vế, ví dụ \"Việc chọn giữa:\\n- ...\\n- ...\\n\\nThì ...\" hoặc \"Ngày xưa... / Bây giờ...\""],
+    ["Chua chát", "giọng hơi chua chát, tự giễu nhẹ, nhưng vẫn buồn và thật"],
+    ["Hỏi người đọc", "nói với \"bạn\", có một câu hỏi khiến người xem thấy mình trong đó"],
+  ];
+  const SYSTEM_REWRITE = `Bạn là người viết chữ cho page Facebook "Điều suy nghĩ" (video #tamtrang cảnh đêm tối, quay chậm, chữ trắng giữa khung).
+Người dùng gõ một câu hoặc một ý của họ. Nhiệm vụ: viết lại thành câu chữ cho video DÀI HƠN, HAY HƠN, chạm cảm xúc hơn, theo từng kiểu viết được yêu cầu.
 LUẬT BẮT BUỘC:
-- Giữ ĐÚNG ý, tình huống, nhân vật, cảm xúc và các từ khoá người dùng đưa ra. Không đổi sang chủ đề khác, không thêm chi tiết lạ làm lệch ý, không đảo ngược ý.
-- Nếu người dùng đã viết gần thành câu thì chỉ sửa cho mượt, tự nhiên, giữ phần lớn chữ của họ.
-- Nếu có câu nháp + yêu cầu chỉnh thì làm đúng yêu cầu đó trên câu nháp.
-- Các phiên bản chỉ khác nhau ở cách diễn đạt, độ dài, cách xuống dòng — KHÔNG khác ý.
-Giọng: ngôi "mình", tự sự, thật lòng, đời thường, không sến, không khuyên đời, không emoji, không hashtag. Mỗi câu 1–3 câu, khoảng 10–45 từ.
-Mỗi phiên bản kèm "caption": 1 câu ngắn (4–14 từ) làm caption, cùng ý.
-Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"...","caption":"..."}]}`;
+- Giữ ĐÚNG ý, tình huống, nhân vật và cảm xúc người dùng đưa ra. Không đổi sang chủ đề khác, không đảo ngược ý.
+- Được thêm chi tiết đời thường, hình ảnh, cảm giác để câu đầy đặn hơn, miễn là cùng ý.
+- Mỗi bản dài khoảng 30–70 từ (dài hơn câu gốc rõ rệt), có thể xuống dòng hoặc chừa 1 dòng trống giữa hai ý cho dễ đọc trên video.
+- Mỗi bản phải đúng kiểu viết được giao, các bản khác nhau rõ ràng.
+Giọng: ngôi "mình" (hoặc "bạn" khi kiểu viết yêu cầu), thật lòng, đời thường như người trẻ Việt tâm sự. Không sến, không khuyên đời, không emoji, không hashtag.
+Mỗi bản kèm "caption": 1 câu ngắn (4–14 từ) làm caption bài đăng, cùng ý. Và "style": đúng tên kiểu viết được giao.
+Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"style":"...","text":"...","caption":"..."}]}`;
   function rewritePrompt({ n, idea, current }) {
-    let s = `Viết ${n} phiên bản.`;
-    if (idea) s += `\nÝ CỦA NGƯỜI DÙNG: "${idea}"`;
-    if (current) s += `\nCÂU NHÁP HIỆN TẠI: "${current}"` + (idea ? "\n→ Viết lại câu nháp theo đúng ý / yêu cầu của người dùng ở trên." : "\n→ Viết lại câu nháp này cho hay hơn, giữ nguyên ý.");
-    else s += "\n→ Viết ý này thành câu chữ cho video, giữ nguyên ý.";
+    const st = STYLES.slice(0, n);
+    let s = `Viết ${st.length} bản, mỗi bản một kiểu:\n` + st.map(([k, d], i) => `${i + 1}. "${k}": ${d}`).join("\n");
+    if (idea && current) s += `\n\nCÂU CỦA NGƯỜI DÙNG: "${current}"\nYÊU CẦU THÊM: "${idea}"`;
+    else s += `\n\nCÂU / Ý CỦA NGƯỜI DÙNG: "${idea || current}"`;
+    s += "\n→ Viết lại dài hơn, hay hơn, giữ nguyên ý.";
     return s;
   }
 
@@ -88,7 +98,7 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
     const t = String(txt).trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
     let j; try { j = JSON.parse(t); } catch { const m = t.match(/\{[\s\S]*\}/); if (m) j = JSON.parse(m[0]); }
     const items = (j && (j.items || j.suggestions)) || (Array.isArray(j) ? j : []);
-    return items.map(x => (typeof x === "string" ? { text: x, caption: "" } : { text: String(x.text || "").trim(), caption: String(x.caption || "").trim() })).filter(x => x.text);
+    return items.map(x => (typeof x === "string" ? { text: x, caption: "" } : { text: String(x.text || "").trim(), caption: String(x.caption || "").trim(), style: String(x.style || "").trim() })).filter(x => x.text);
   }
   async function gemini(key, sys, user, image, onStatus, temp = 1.2) {
     const parts = [{ text: user }]; if (image) { const m = /^data:([^;]+);base64,(.*)$/s.exec(image); parts.push({ inlineData: { mimeType: m[1], data: m[2] } }); }
@@ -124,7 +134,7 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
     const k = keys(), errs = [], recent = seen();
     if (idea || current) { // Viết lại: chỉ dùng AI, không lấy câu có sẵn (câu có sẵn không theo ý người dùng)
       if (!k.gemini && !k.groq) throw new Error("Viết lại theo ý cần khoá AI — dán khoá Gemini ở ⚙︎ Cài đặt.");
-      const user = rewritePrompt({ n, idea, current });
+      const user = rewritePrompt({ n: 6, idea, current }); n = 6;
       if (k.gemini) { try { return { items: (await gemini(k.gemini, SYSTEM_REWRITE, user, null, onStatus, 0.8)).slice(0, n), source: "Gemini" }; } catch (e) { errs.push(e.message); } }
       if (k.groq) { try { if (onStatus) onStatus("Đang hỏi Groq…"); return { items: (await groq(k.groq, SYSTEM_REWRITE, user, null, 0.8)).slice(0, n), source: "Groq" }; } catch (e) { errs.push(e.message); } }
       throw new Error(errs[0] + " — bấm nút lần nữa sau ít phút.");
