@@ -2,7 +2,7 @@
 // Tab Video: chọn video → chỉnh màu, nhạc, chữ → xem lại → xuất MP4 9:16 + caption.
 window.VID = (() => {
   const { $, toast } = UI;
-  const W = 720, H = 1280;
+  const W = 720, H = 1280, SLOW = 0.6, TARGET = 13; // mặc định: chậm 0,6× như video đầu của page, ra khoảng 13 giây
   let stage, video, V = null, panel = "text";
   let ac = null, vidNode = null, origGain, musGain, mix, spk, musSrc = null;
   let playing = false, exporting = false, raf = 0, seed = 0;
@@ -11,7 +11,7 @@ window.VID = (() => {
   const fresh = () => ({
     name: "", dur: 0, text: R.defaultText(), look: R.lookFrom(R.DEFAULT_LOOK), suggestions: [], caption: "", sugNote: "",
     music: { id: "piano", seed: 1, vol: 0.85, orig: 0.2, userName: "", userOffset: 0 },
-    trim: { start: 0, len: 13, speed: 1, pan: 0, zoom: 1 },
+    trim: { start: 0, len: 13 * SLOW, speed: SLOW, pan: 0, zoom: 1, smooth: true },
   });
   const outDur = () => V.trim.len / V.trim.speed;
 
@@ -27,7 +27,7 @@ window.VID = (() => {
     if (state) V = Object.assign(fresh(), state);
     else { const old = V; V = fresh(); if (old) { V.text = old.text; V.look = old.look; V.music = old.music; V.suggestions = old.suggestions; V.caption = old.caption; } V.name = file.name || "video"; }
     V.dur = dur;
-    V.trim.start = Math.min(V.trim.start, Math.max(0, dur - 1)); V.trim.len = state ? Math.min(V.trim.len, dur - V.trim.start) : Math.min(dur, dur <= 20 ? dur : 13);
+    V.trim.start = Math.min(V.trim.start, Math.max(0, dur - 1)); V.trim.len = state ? Math.min(V.trim.len, dur - V.trim.start) : Math.min(dur, TARGET * V.trim.speed);
     await seekTo(V.trim.start);
     $("#vLoading").hidden = true;
     draw(); renderPanel(); prepareMusic();
@@ -42,7 +42,8 @@ window.VID = (() => {
   function draw(withAnim) {
     if (!V) return;
     seed = (seed + 1) % 997;
-    if (!stage.drawImage(video, V.look, V.trim.pan, V.trim.zoom, seed)) stage.blank();
+    const blend = withAnim && V.trim.smooth !== false && V.trim.speed < 1 ? 0.45 : 1;
+    if (!stage.drawImage(video, V.look, V.trim.pan, V.trim.zoom, seed, blend)) stage.blank();
     stage.drawText(V.text, withAnim ? Math.max(0, tOut()) : null);
     const t = Math.max(0, tOut()), d = outDur();
     $("#vTime").textContent = UI.fmtTime(t) + " / " + UI.fmtTime(d);
@@ -163,7 +164,7 @@ window.VID = (() => {
     root.innerHTML = `<div class="panel"><h4>Đoạn dùng</h4><div id="trSl"></div><p class="hint" id="trInfo"></p>
       <h4>Tốc độ</h4><div id="trSp"></div><h4>Khung hình</h4><div id="trFr"></div>
       <p class="hint">Video ngang: kéo "Lệch khung" để chọn phần muốn giữ trong khung dọc 9:16.</p></div>`;
-    const info = () => ($("#trInfo", root).textContent = `Video gốc dài ${UI.fmtTime(d)}. Video xuất ra dài ${outDur().toFixed(1)} giây (video #tamtrang mẫu thường 11–14 giây).`);
+    const info = () => ($("#trInfo", root).textContent = `Video gốc dài ${UI.fmtTime(d)}. Video xuất ra dài ${outDur().toFixed(1)} giây (video #tamtrang mẫu thường 11–14 giây).${T.speed < 1 ? ` Đang phát chậm ${T.speed}× nên chỉ lấy ${T.len.toFixed(1)} giây video gốc.` : ""}`);
     const sl = $("#trSl", root), maxStart = Math.max(0, d - 2);
     let lenSl;
     const after = async () => { if (T.start + T.len > d) { T.len = Math.max(2, d - T.start); lenSl.querySelector("input").value = T.len; lenSl.querySelector("span:last-child").textContent = T.len.toFixed(1) + "s"; }
@@ -171,7 +172,10 @@ window.VID = (() => {
     sl.append(UI.slider("Bắt đầu từ", "start", T, 0, maxStart, 0.1, v => v.toFixed(1) + "s", after));
     sl.append((lenSl = UI.slider("Độ dài", "len", T, 2, Math.max(2, Math.min(60, d)), 0.1, v => v.toFixed(1) + "s", after)));
     info();
-    $("#trSp", root).append(UI.seg([[1, "Bình thường"], [0.85, "Chậm nhẹ"], [0.7, "Chậm"]], T.speed, v => { T.speed = v; video.playbackRate = v; info(); saveState(); prepareMusic(); if (playing) startMusic(Math.max(0, tOut())); }));
+    $("#trSp", root).append(UI.seg([[1, "Bình thường"], [0.8, "Chậm nhẹ"], [0.6, "Chậm (như video đầu)"], [0.45, "Rất chậm"]], T.speed, v => {
+      const out = outDur(); T.speed = v; T.len = Math.max(2, Math.min(d - T.start, out * v)); // giữ nguyên độ dài video xuất ra
+      video.playbackRate = v; trimPanel(root); saveState(); prepareMusic(); if (playing) startMusic(Math.max(0, tOut())); }));
+    if (T.speed < 1) $("#trSp", root).append(UI.seg([[true, "Làm mượt chuyển động"], [false, "Không làm mượt"]], T.smooth !== false, v => { T.smooth = v; saveState(); }));
     $("#trFr", root).append(UI.slider("Lệch khung", "pan", T, -1, 1, 0.01, v => Math.round(v * 100) + "", () => changed()));
     $("#trFr", root).append(UI.slider("Phóng to", "zoom", T, 1, 1.6, 0.01, v => Math.round(v * 100) + "%", () => changed()));
   }

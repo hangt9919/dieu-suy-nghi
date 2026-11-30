@@ -54,7 +54,9 @@ window.UI = (() => {
       const btn = withIdea ? $("#tpRe", root) : $("#tpSug", root), old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Đang nghĩ…';
       try {
         let image = null; try { image = opt.getImage(); } catch {}
-        const r = await AI.suggest({ n: 5, idea, current: withIdea ? T.content.trim() : "", image, kind: opt.kind, tags: opt.tags() });
+        let used = []; try { used = ((await DB.listHist()) || []).map(h => h.text).filter(Boolean).slice(0, 30); } catch {}
+        if (T.content.trim() && !withIdea) used.push(T.content.trim());
+        const r = await AI.suggest({ n: 5, idea, current: withIdea ? T.content.trim() : "", image, kind: opt.kind, tags: opt.tags(), used, onStatus: m => (note.textContent = m + " (có lúc mất tới 1–2 phút)") });
         st.suggestions = r.items; st.sugNote = (r.note || (r.source !== "kho" ? `Gợi ý bởi ${r.source} — bấm vào một câu để dùng.` : "Bấm vào một câu để dùng."));
         if (!T.content.trim() && r.items[0]) { T.content = r.items[0].text; st.caption = r.items[0].caption; ta.value = T.content; opt.onChange(); }
         drawList();

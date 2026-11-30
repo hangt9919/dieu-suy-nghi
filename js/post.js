@@ -5,7 +5,7 @@ window.POST = (() => {
   const SIZES = { "4:5": [1080, 1350], "1:1": [1080, 1080], "9:16": [1080, 1920] };
   let stage, P, panel = "bg", src = null, photo = null;
   const fresh = () => ({ aspect: "4:5", bg: { kind: "gen", gen: "mua", seed: 1 }, pan: 0, zoom: 1,
-    text: R.defaultText({ size: 1.25, y: 0.47, width: 0.74, sign: true, anim: "none" }), look: R.lookFrom("goc"), suggestions: [], caption: "", sugNote: "" });
+    text: R.defaultText({ size: 0.9, y: 0.47, width: 0.74, sign: true, anim: "none" }), look: R.lookFrom("goc"), suggestions: [], caption: "", sugNote: "" });
 
   function makeSrc() {
     const b = P.bg;

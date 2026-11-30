@@ -5,25 +5,64 @@ window.AI = (() => {
   const get = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
   const keys = () => ({ gemini: get(KEY_G).trim(), groq: get(KEY_Q).trim() });
   function setKeys(g, q) { try { localStorage.setItem(KEY_G, g || ""); localStorage.setItem(KEY_Q, q || ""); } catch {} }
-  const GEMINI_MODELS = ["gemini-3.6-flash", "gemini-2.5-flash"];
+  const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3.6-flash"]; // 2.5 đã bị Google khoá với khoá mới (11/2026)
 
-  const SYSTEM = `Bạn viết chữ cho page Facebook "Điều suy nghĩ": video ngắn cảnh đêm/mưa, chữ trắng nhỏ ở giữa khung, hashtag #tamtrang.
-Giọng văn: tự sự, ngôi "mình" (thỉnh thoảng "bạn"), nhẹ nhàng, thật lòng, đời thường như người trẻ Việt tâm sự lúc khuya. Không sến, không triết lý sáo rỗng, không khuyên đời, không emoji, không hashtag trong câu.
-Độ dài mỗi câu chữ: 1–3 câu, khoảng 15–45 từ. Có thể xuống dòng hoặc chừa 1 dòng trống giữa hai ý. Có thể kết bằng "..." khi lửng lơ.
-Ví dụ đúng giọng:
-- "Có những chuyện tưởng đã quên, nhưng chỉ cần một khoảnh khắc yên tĩnh là lại ùa về. Muốn tâm sự với ai đó, nhưng rồi lại sợ chẳng ai hiểu, thế là lại chọn im lặng..."
-- "Đôi lúc mình cảm thấy sau này bản thân nên ở một mình, vì sợ rằng những suy nghĩ tiêu cực và tính cách của mình sẽ làm phiền đến người khác."
-- "Đôi khi cảm thấy buồn nhưng chẳng dám chia sẻ, chỉ vì sợ rằng trong mắt người khác, đó chỉ là chuyện nhỏ, chẳng đáng để bận tâm."
-- "Cảm giác thật tệ khi khóc trước mặt nhiều người.\\n\\nCàng tệ hơn khi họ không quan tâm đến. Nhưng khi họ dỗ mình thì lại càng khóc nhiều hơn."
-- "Giống như khi trời đổ mưa bất chợt, có những nỗi buồn cũng đến mà mình chẳng kịp chuẩn bị gì cả."
-Mỗi gợi ý kèm "caption": 1 câu ngắn (4–14 từ) làm caption bài đăng, khác câu chữ, gợi tò mò hoặc đồng cảm, ví dụ "Có phải bạn cũng đã từng", "Chỉ khoảnh khắc đó", "Tệ thật khi mà khóc ở trường".
+  // Những câu page đã đăng: AI không được viết lại các ý này.
+  const POSTED = [
+    "Việc chọn giữa: nghèo mà hạnh phúc, giàu mà buồn. Thì đâu ai biết nghèo, nó có hạnh phúc khó cỡ nào",
+    "Có những chuyện tưởng đã quên, nhưng chỉ cần một khoảnh khắc yên tĩnh là lại ùa về. Muốn tâm sự với ai đó, nhưng rồi lại sợ chẳng ai hiểu, thế là lại chọn im lặng...",
+    "Đôi lúc mình cảm thấy sau này bản thân nên ở một mình, vì sợ rằng những suy nghĩ tiêu cực và tính cách của mình sẽ làm phiền đến người khác.",
+    "Đôi khi cảm thấy buồn nhưng chẳng dám chia sẻ, chỉ vì sợ rằng trong mắt người khác, đó chỉ là chuyện nhỏ, chẳng đáng để bận tâm.",
+    "Cảm giác thật tệ khi khóc trước mặt nhiều người. Càng tệ hơn khi họ không quan tâm đến. Nhưng khi họ dỗ mình thì lại càng khóc nhiều hơn.",
+    "Giống như khi trời đổ mưa bất chợt, có những nỗi buồn cũng đến mà mình chẳng kịp chuẩn bị gì cả.",
+    "Phải trong hoàn cảnh đó mới hiểu được nó như nào.",
+  ];
+  // Mỗi lần gợi ý bốc ngẫu nhiên vài chủ đề đời thường khác nhau để AI không xoay quanh mưa / đêm / im lặng mãi.
+  const TOPICS = [
+    "tiền bạc cuối tháng", "bố mẹ đang già đi", "bạn thân dần xa nhau", "đi làm xa nhà", "crush đã có người khác", "tuổi 25 chưa có gì trong tay",
+    "bị so sánh với con nhà người ta", "nhắn tin mà không ai trả lời", "Tết không muốn về vì bị hỏi han", "ăn cơm một mình", "áp lực thi cử, điểm số",
+    "mất ngủ vì nghĩ linh tinh", "sinh nhật chẳng ai nhớ", "người cũ đã sống tốt hơn", "cố gắng mà không ai ghi nhận", "tự lập, tự lo hết mọi thứ",
+    "lướt mạng thấy ai cũng vui", "nghỉ việc / thất nghiệp", "nhớ nhà nhưng không dám nói", "làm người lớn mệt hơn tưởng tượng", "được thương nhưng không biết giữ",
+    "giả vờ ổn trước gia đình", "mối quan hệ một phía", "chuyện học hành bỏ dở", "đứa em / anh chị trong nhà", "đồng nghiệp nói sau lưng",
+    "tình bạn hồi cấp ba", "thói quen chờ đợi một người", "lựa chọn giữa đam mê và cơm áo", "sức khoẻ đi xuống vì làm quá sức", "nghèo nhưng vẫn muốn tử tế",
+    "cảm giác bị bỏ lại phía sau bạn bè", "nói lời xin lỗi quá muộn", "một lần tin nhầm người", "vui vẻ ở chỗ đông người, trống rỗng khi về phòng",
+    "cuối tuần không có ai để rủ đi đâu", "trưởng thành là học cách im lặng", "mẹ gọi điện hỏi ăn cơm chưa", "đứng giữa hai lựa chọn", "ước được làm trẻ con lại",
+  ];
+  const FORMS = [
+    "một câu tự sự ngắn, kết lửng bằng \"...\"",
+    "dạng đối lập liệt kê, ví dụ cấu trúc \"Việc chọn giữa:\\n- A\\n- B\\n\\nThì ...\" (chỉ mượn cấu trúc, không mượn ý)",
+    "hai đoạn, cách nhau một dòng trống: đoạn đầu kể, đoạn sau là cú chốt bất ngờ",
+    "câu hỏi tu từ nói với \"bạn\"",
+    "kể một khoảnh khắc nhỏ rất cụ thể trong ngày",
+    "tự nhủ với bản thân, hơi chua chát",
+  ];
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // Câu đã gợi ý gần đây (lưu trên máy) để lần sau tránh.
+  const SEEN_KEY = "dsn.seen";
+  function seen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); } catch { return []; } }
+  function remember(texts) { try { const s = seen().filter(t => !texts.includes(t)).concat(texts).slice(-120); localStorage.setItem(SEEN_KEY, JSON.stringify(s)); } catch {} }
+  const short = t => String(t).replace(/\s+/g, " ").trim().slice(0, 90);
+
+  const SYSTEM = `Bạn viết chữ cho page Facebook "Điều suy nghĩ": video ngắn cảnh đêm tối, quay chậm, chữ trắng ở giữa khung, hashtag #tamtrang.
+Giọng văn: tự sự, ngôi "mình" (thỉnh thoảng "bạn"), thật lòng, đời thường như người trẻ Việt tâm sự lúc khuya, đôi khi hơi chua chát hay hài nhẹ. Không sến, không triết lý sáo rỗng, không khuyên đời, không emoji, không hashtag trong câu.
+Độ dài mỗi câu chữ: 1–3 câu, khoảng 12–45 từ. Có thể xuống dòng hoặc chừa 1 dòng trống giữa hai ý.
+Ví dụ chỉ để học GIỌNG (đã đăng rồi, KHÔNG được viết lại ý này): "Việc chọn giữa:\n- nghèo mà hạnh phúc\n- giàu mà buồn\n\nThì đâu ai biết nghèo, nó có hạnh phúc khó cỡ nào"
+QUAN TRỌNG: mỗi lần phải ra ý MỚI. Không lặp lại ý, hình ảnh hay cách mở đầu của các câu trong danh sách "ĐÃ DÙNG". Tránh các mô-típ đã quá quen: mưa bất chợt, đèn đường, chọn im lặng, sợ làm phiền người khác, buồn mà không dám chia sẻ, khóc trước mặt người khác. Không mở đầu bằng "Có những", "Đôi khi", "Đôi lúc".
+Mỗi gợi ý kèm "caption": 1 câu ngắn (4–14 từ) làm caption bài đăng, khác câu chữ, gợi tò mò hoặc đồng cảm.
 Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"...","caption":"..."}]}`;
 
-  function userPrompt({ n, idea, current, hasImage, kind }) {
-    let s = `Viết ${n} gợi ý khác nhau (khác ý, khác cách mở đầu).`;
-    if (hasImage) s += ` Ảnh đính kèm là khung hình của ${kind === "post" ? "ảnh nền bài post" : "video"}: lấy cảm hứng từ khung cảnh (mưa, đèn đường, phố đêm...) nhưng không cần tả cảnh.`;
-    if (idea) s += `\nÝ tưởng của người dùng: "${idea}". Bám sát ý này.`;
+  function userPrompt({ n, idea, current, hasImage, kind, avoid }) {
+    let s = `Viết ${n} gợi ý, mỗi gợi ý một chủ đề và một kiểu viết khác nhau.`;
+    if (!idea) {
+      const tp = shuffle(TOPICS).slice(0, n), fm = shuffle(FORMS);
+      s += "\nChủ đề + kiểu viết cho từng gợi ý:\n" + tp.map((t, i) => `${i + 1}. ${t} — ${fm[i % fm.length]}`).join("\n");
+    }
+    if (hasImage) s += `\nẢnh đính kèm là khung hình của ${kind === "post" ? "ảnh nền bài post" : "video"}: chỉ dùng để bắt tâm trạng, KHÔNG tả cảnh trong ảnh.`;
+    if (idea) s += `\nÝ tưởng của người dùng: "${idea}". Bám sát ý này, mỗi gợi ý một góc nhìn khác.`;
     if (current) s += `\nCâu hiện tại: "${current}". ${idea ? "Viết lại theo ý tưởng trên." : "Viết các phiên bản khác hay hơn, cùng cảm xúc."}`;
+    if (avoid && avoid.length) s += "\n\nĐÃ DÙNG (không lặp lại):\n" + avoid.map(t => "- " + short(t)).join("\n");
+    s += `\n(mã ngẫu nhiên ${Math.random().toString(36).slice(2, 8)})`;
     return s;
   }
   function parse(txt) {
@@ -32,21 +71,22 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
     const items = (j && (j.items || j.suggestions)) || (Array.isArray(j) ? j : []);
     return items.map(x => (typeof x === "string" ? { text: x, caption: "" } : { text: String(x.text || "").trim(), caption: String(x.caption || "").trim() })).filter(x => x.text);
   }
-  async function gemini(key, sys, user, image) {
+  async function gemini(key, sys, user, image, onStatus) {
     const parts = [{ text: user }]; if (image) { const m = /^data:([^;]+);base64,(.*)$/s.exec(image); parts.push({ inlineData: { mimeType: m[1], data: m[2] } }); }
-    const body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 1.0 } });
+    const body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 1.2, topP: 0.97, thinkingConfig: { thinkingLevel: "low" } } });
     let last;
-    for (const model of GEMINI_MODELS) {
+    for (const [i, model] of GEMINI_MODELS.entries()) {
+      if (onStatus) onStatus(i ? `Gemini đang bận, thử cách ${i + 1}…` : "Đang hỏi Gemini…");
       let r;
-      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body, signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined }); }
-      catch (e) { last = new Error("Không kết nối được Gemini"); continue; }
+      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined }); }
+      catch (e) { last = new Error("Gemini trả lời quá lâu hoặc mất mạng"); continue; }
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
         const c = (j.candidates || [])[0] || {}; const txt = ((c.content && c.content.parts) || []).filter(p => p.text && !p.thought).map(p => p.text).join("");
         const items = parse(txt); if (items.length) return items; last = new Error("Gemini không trả câu nào"); continue;
       }
-      last = new Error(r.status === 429 ? "Gemini hết lượt miễn phí, đợi một lúc rồi thử lại" : `Gemini báo lỗi: ${(j.error && j.error.message) || r.status}`);
-      if (![404, 429, 500, 503].includes(r.status)) throw last;
+      last = new Error(r.status === 429 ? "Gemini hết lượt miễn phí, đợi một lúc rồi thử lại" : r.status === 503 ? "Gemini đang quá tải, thử lại sau ít phút" : `Gemini báo lỗi: ${(j.error && j.error.message) || r.status}`);
+      if (r.status === 401 || r.status === 403) throw last; // khoá sai thì thử model khác cũng vô ích
     }
     throw last;
   }
@@ -54,19 +94,23 @@ Viết tiếng Việt có dấu chuẩn. Chỉ trả JSON: {"items":[{"text":"..
     const content = image ? [{ type: "text", text: user }, { type: "image_url", image_url: { url: image } }] : user;
     const model = image ? "meta-llama/llama-4-scout-17b-16e-instruct" : "llama-3.3-70b-versatile";
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-      body: JSON.stringify({ model, temperature: 0.95, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content }] }) });
+      body: JSON.stringify({ model, temperature: 1.1, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content }] }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error("Groq báo lỗi: " + ((j.error && j.error.message) || r.status));
     return parse(j.choices[0].message.content);
   }
 
   // trả { items, source, note }
-  async function suggest({ n = 5, idea = "", current = "", image = null, kind = "video", tags = [] } = {}) {
-    const k = keys(), user = userPrompt({ n, idea, current, hasImage: !!image, kind }), errs = [];
-    if (k.gemini) { try { return { items: (await gemini(k.gemini, SYSTEM, user, image)).slice(0, n), source: "Gemini" }; } catch (e) { errs.push(e.message); } }
-    if (k.groq) { try { return { items: (await groq(k.groq, SYSTEM, user, image)).slice(0, n), source: "Groq" }; } catch (e) { errs.push(e.message); } }
-    const items = QUOTES.pick(n, tags, current ? [current] : []).map(q => ({ text: q.text, caption: q.caption }));
-    return { items, source: "kho", note: errs.length ? errs[0] + " — đang dùng câu có sẵn." : (!k.gemini && !k.groq ? "Chưa có khoá AI (⚙︎ Cài đặt) — đang dùng câu có sẵn." : "") };
+  async function suggest({ n = 5, idea = "", current = "", image = null, kind = "video", tags = [], used = [], onStatus = null } = {}) {
+    const k = keys(), errs = [], recent = seen();
+    const avoid = [...new Set([...POSTED, ...used, ...recent.slice(-40)])].slice(-70);
+    const user = userPrompt({ n, idea, current, hasImage: !!image, kind, avoid });
+    const fresh = items => { const bad = new Set([...POSTED, ...used, ...recent].map(short)); const f = items.filter(x => !bad.has(short(x.text))); return f.length ? f : items; };
+    const done = (items, source, note) => { items = items.slice(0, n); remember(items.map(x => x.text)); return { items, source, note }; };
+    if (k.gemini) { try { return done(fresh(await gemini(k.gemini, SYSTEM, user, image, onStatus)), "Gemini"); } catch (e) { errs.push(e.message); } }
+    if (k.groq) { try { if (onStatus) onStatus("Đang hỏi Groq…"); return done(fresh(await groq(k.groq, SYSTEM, user, image)), "Groq"); } catch (e) { errs.push(e.message); } }
+    const items = QUOTES.pick(n, tags, [current, ...POSTED, ...used, ...recent].filter(Boolean)).map(q => ({ text: q.text, caption: q.caption }));
+    return done(items, "kho", errs.length ? errs[0] + " — đang dùng câu có sẵn." : (!k.gemini && !k.groq ? "Chưa có khoá AI (⚙︎ Cài đặt) — đang dùng câu có sẵn." : ""));
   }
   async function test() {
     const k = keys(); if (!k.gemini && !k.groq) throw new Error("Chưa dán khoá nào.");
